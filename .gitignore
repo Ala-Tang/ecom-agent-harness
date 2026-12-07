@@ -1,0 +1,14 @@
+# 密钥
+.env
+.env.*
+# 第三方代码（τ²-bench 浅克隆，约 1.1 GB）
+vendor/
+# Python / uv
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# 大体积运行产物：逐任务原始仿真结果和 JSONL trace（汇总报告在 results/ 下提交）
+runs/
+# 个人讲解笔记
+docs/notes/

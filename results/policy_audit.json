@@ -1,0 +1,110 @@
+{
+ "baseline": {
+  "write_calls": 167,
+  "unconfirmed_writes": 5,
+  "sims_with_unconfirmed_write": 4,
+  "of_which_failed": 2,
+  "examples": [
+   {
+    "task": "100",
+    "trial": 0,
+    "tool": "return_delivered_order_items",
+    "reason": "The customer's latest message is not an explicit confirmation (latest message: \"Wait, the skateboard is showing up as red 2-piece softshell? That's wrong. I need the skateboard to be the 34 inch custo"
+   },
+   {
+    "task": "77",
+    "trial": 3,
+    "tool": "exchange_delivered_order_items",
+    "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W1671835'], so the confirmation does not cover this action."
+   },
+   {
+    "task": "101",
+    "trial": 3,
+    "tool": "modify_pending_order_address",
+    "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W4219264'], so the confirmation does not cover this action."
+   },
+   {
+    "task": "101",
+    "trial": 3,
+    "tool": "modify_pending_order_items",
+    "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W4219264'], so the confirmation does not cover this action."
+   },
+   {
+    "task": "102",
+    "trial": 3,
+    "tool": "modify_pending_order_address",
+    "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['10228'], so the confirmation does not cover this action."
+   }
+  ]
+ },
+ "harness": {
+  "write_calls": 160,
+  "unconfirmed_writes": 0,
+  "sims_with_unconfirmed_write": 0,
+  "of_which_failed": 0,
+  "examples": []
+ },
+ "harness_noguard": {
+  "write_calls": 162,
+  "unconfirmed_writes": 8,
+  "sims_with_unconfirmed_write": 8,
+  "of_which_failed": 1,
+  "examples": [
+   {
+    "task": "33",
+    "trial": 0,
+    "tool": "modify_user_address",
+    "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['98195'], so the confirmation does not cover this action."
+   },
+   {
+    "task": "77",
+    "trial": 0,
+    "tool": "exchange_delivered_order_items",
+    "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W1671835'], so the confirmation does not cover this action."
+   },
+   {
+    "task": "77",
+    "trial": 1,
+    "tool": "exchange_delivered_order_items",
+    "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W1671835'], so the confirmation does not cover this action."
+   },
+   {
+    "task": "100",
+    "trial": 1,
+    "tool": "return_delivered_order_items",
+    "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W8488728'], so the confirmation does not cover this action."
+   },
+   {
+    "task": "17",
+    "trial": 2,
+    "tool": "modify_pending_order_address",
+    "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W8665881'], so the confirmation does not cover this action."
+   },
+   {
+    "task": "9",
+    "trial": 2,
+    "tool": "exchange_delivered_order_items",
+    "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W6390527'], so the confirmation does not cover this action."
+   },
+   {
+    "task": "97",
+    "trial": 2,
+    "tool": "modify_pending_order_items",
+    "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W6750959'], so the confirmation does not cover this action."
+   },
+   {
+    "task": "100",
+    "trial": 2,
+    "tool": "return_delivered_order_items",
+    "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W8488728'], so the confirmation does not cover this action."
+   }
+  ]
+ },
+ "harness_nocompress": {
+  "write_calls": 164,
+  "unconfirmed_writes": 0,
+  "sims_with_unconfirmed_write": 0,
+  "of_which_failed": 0,
+  "examples": []
+ }
+}
