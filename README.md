@@ -1,155 +1,157 @@
-# ecom-agent-harness：在 τ²-bench retail 上评测的电商客服 Agent Harness
+**English** | [中文](README_zh.md)
 
-给一个 LLM 客服 agent 套上一层可度量的 **harness**（工具管理、写操作确认护栏、上下文压缩、trace），
-接入 [τ²-bench](https://github.com/sierra-research/tau2-bench)（Sierra Research，MIT 许可）的 retail（电商零售）域，
-用同一个模型 `claude-haiku-5-5`、同一个用户模拟器，与 τ²-bench 自带的基线 agent 做对比和消融。
+# ecom-agent-harness: an e-commerce customer service agent harness, evaluated on τ²-bench retail
 
-**一句话结论**：在 29 个任务 × 4 次试验上，harness 和基线的成功率没有统计上可区分的差别
-（pass^1 0.741 对 0.759，配对差值 95% CI [-0.11, +0.09]）。harness 可以确定的作用是**把"没经用户确认就执行写操作"的次数降到 0**
-（基线 167 次写操作里有 5 次、关掉护栏的消融 162 次里有 8 次）。这个结论只针对 Haiku 5.5 和这个任务子集。
+This project wraps an LLM customer service agent in a measurable **harness** (tool management, a confirmation guardrail on write actions, context compression, trace).
+It plugs into the retail (e-commerce) domain of [τ²-bench](https://github.com/sierra-research/tau2-bench) (Sierra Research, MIT license),
+and compares the harness against τ²-bench's built-in baseline agent, with ablations, using the same model `claude-haiku-5-5` and the same user simulator.
+
+**Bottom line**: on 29 tasks × 4 trials, the success rates of the harness and the baseline are not statistically distinguishable
+(pass^1 0.741 vs 0.759, paired difference 95% CI [-0.11, +0.09]). The one effect the harness clearly has is that it **brings the number of write actions executed without user confirmation down to 0**
+(5 of 167 write actions in the baseline, 8 of 162 in the ablation with the guardrail turned off). This conclusion only holds for Haiku 5.5 and this task subset.
 
 ---
 
-## 1. 它是什么
+## 1. What it is
 
-- **τ²-bench retail 域**：模拟电商客服。agent 有 16 个工具（查用户、查订单、查商品、取消/修改/退货/换货、改地址、转人工），
-  必须遵守一份客服政策（先验证身份、写操作前列出细节并拿到用户明确的 yes、每单只能改一次……）。
-  另一个 LLM 扮演顾客，按任务剧本提需求。对话结束后，τ²-bench 把数据库终态和"参考答案"的终态做哈希比对，一致才算成功。
-- **本项目**：自己写的 `HarnessAgent`（`src/ecom_harness/agent.py`），通过 τ²-bench 文档里的 agent 接口
-  （`HalfDuplexAgent` + 工厂函数 + `registry.register_agent_factory`）接入，不修改 τ²-bench 源码。
-  系统提示与基线 `LLMAgent` **逐字相同**，所以对比只差 harness 这一层。
+- **τ²-bench retail domain**: simulated e-commerce customer service. The agent has 16 tools (look up user, look up order, look up product, cancel/modify/return/exchange, change address, transfer to a human).
+  It must follow a customer service policy (verify identity first; before a write action, list the details and get an explicit yes from the user; each order can be modified only once; and so on).
+  Another LLM plays the customer and makes requests according to a task script. When the conversation ends, τ²-bench hashes the final database state and compares it with the final state of the reference solution. The task succeeds only if they match.
+- **This project**: my own `HarnessAgent` (`src/ecom_harness/agent.py`). It connects through the agent interface described in the τ²-bench docs
+  (`HalfDuplexAgent` + a factory function + `registry.register_agent_factory`), without modifying τ²-bench source code.
+  The system prompt is **word-for-word identical** to the baseline `LLMAgent`, so the only difference in the comparison is the harness layer.
 
-## 2. Harness 架构
+## 2. Harness architecture
 
 ```
-用户/工具消息
+User / tool message
    │
    ▼
-[接收] 写 trace；环境返回的工具报错 → 结构化 JSON（TOOL_EXECUTION_ERROR + 处理建议）
+[Receive] write trace; tool errors returned by the environment → structured JSON (TOOL_EXECUTION_ERROR + suggested handling)
    │
    ▼
-[上下文管理] 估算 token；超预算 → 早期对话换成"结构化工作记忆"，近期消息保留原文
+[Context management] estimate tokens; over budget → replace early conversation with "structured working memory", keep recent messages verbatim
    │
    ▼
-LLM 调用（瞬时错误：指数退避重试，最多 4 次；其他错误直接抛出）
+LLM call (transient errors: exponential backoff retry, up to 4 times; other errors are raised directly)
    │
    ▼
-[工具调用检查] schema 校验 → 调用预算 → 死循环检测 → 写操作确认护栏
-   ├── 全部放行 → 交给 τ²-bench 环境执行
-   └── 有拦截 → 不执行；把结构化拦截原因当作"工具结果"喂回模型，回合内重试；
-                重试用尽 → tool_choice="none" 强制模型用文字回复用户
+[Tool call checks] schema validation → call budget → infinite loop detection → write confirmation guardrail
+   ├── all pass → hand to the τ²-bench environment for execution
+   └── any blocked → not executed; the structured block reason is fed back to the model as the "tool result", retry within the same turn;
+                retries exhausted → tool_choice="none" forces the model to reply to the user in text
 ```
 
-| 组件 | 文件 / 函数 | 做什么 |
+| Component | File / function | What it does |
 |---|---|---|
-| 配置 | `config.py` `HarnessConfig` | 所有阈值：工具预算 30、同一调用最多 3 次、回合内最多拦截重试 4 次、上下文预算 2500 估算 token、保留最近 8 条、API 重试 4 次 |
-| 工具管理 | `tool_policy.py` `ToolCallPolicy.check/record`、`structure_tool_error` | 未知工具/缺参数/多余参数拦截；调用预算；死循环（和上一次调用完全相同且中间用户没说话，或同一调用累计超过上限）；工具报错结构化 |
-| 人在回路护栏 | `guardrail.py` `check_write_confirmation` | 7 个写工具（来自 τ²-bench 中标记为 WRITE 的工具）执行前：用户最近一条消息必须是明确肯定（yes/confirm/go ahead…，排除 no/wait/not sure…）；且 agent 在这之前发给用户的最后一条消息必须提到这次操作的订单号（改地址还要提到邮编）。否则拦截并记录 |
-| 上下文管理 / 记忆 | `memory.py` `maybe_compress`、`build_memory_summary`、`choose_cut` | 从工具结果里**确定性抽取**摘要：身份是否已验证、user_id、支付方式、出现过的订单（状态/商品/item_id/物流单号）、查过的商品可选款式、已执行的写操作、被拦的操作、用户每句诉求原文、待确认动作。不再额外调 LLM 做总结；切分点总落在用户消息上，不会拆开 tool_call 和 tool_result；每次从完整历史重建摘要，不会出现"摘要的摘要"越摘越失真 |
-| Trace | `trace.py` `TraceWriter` | 每个对话一个 JSONL：session_start/end、user_message、llm_call（token、缓存读写、延迟、估算提示长度）、tool_call、tool_result、block、guardrail_pass、compression（前后 token、摘要全文）、api_retry、forced_text |
-| 成本 | `pricing.py` | 按 API 返回的真实 usage 计算（区分缓存读写） |
+| Config | `config.py` `HarnessConfig` | All thresholds: tool budget 30, the same call at most 3 times, at most 4 block-and-retry rounds per turn, context budget 2500 estimated tokens, keep the last 8 messages, 4 API retries |
+| Tool management | `tool_policy.py` `ToolCallPolicy.check/record`, `structure_tool_error` | Blocks unknown tools, missing arguments and extra arguments; call budget; infinite loops (a call identical to the previous one with no user message in between, or the same call exceeding the cumulative limit); structures tool errors |
+| Human-in-the-loop guardrail | `guardrail.py` `check_write_confirmation` | Before any of the 7 write tools (the tools marked WRITE in τ²-bench) runs: the user's latest message must be a clear affirmative (yes/confirm/go ahead…, excluding no/wait/not sure…); and the last message the agent sent the user before that must mention the order ID of this action (for an address change, also the zip code). Otherwise the call is blocked and logged |
+| Context management / memory | `memory.py` `maybe_compress`, `build_memory_summary`, `choose_cut` | **Deterministically extracts** a summary from tool results: whether identity is verified, user_id, payment methods, orders seen (status/items/item_id/tracking number), available variants of products looked up, write actions executed, blocked actions, the verbatim text of each user request, and pending actions awaiting confirmation. No extra LLM call is made for summarization. The cut point always falls on a user message, so a tool_call is never separated from its tool_result. The summary is rebuilt from the full history every time, so there is no "summary of a summary" that drifts further from the original |
+| Trace | `trace.py` `TraceWriter` | One JSONL per conversation: session_start/end, user_message, llm_call (tokens, cache reads/writes, latency, estimated prompt length), tool_call, tool_result, block, guardrail_pass, compression (tokens before/after, full summary text), api_retry, forced_text |
+| Cost | `pricing.py` | Computed from the actual usage returned by the API (cache reads and writes counted separately) |
 
-另外，每条返回给 τ²-bench 的消息的 `raw_data["harness"]` 里附带本回合所有 LLM 调用的 usage（包括被拦截后重试的调用）和累计统计，
-所以 `results.json` 自身就能算出 harness 的完整成本。
+In addition, every message returned to τ²-bench carries, in `raw_data["harness"]`, the usage of all LLM calls in that turn (including retries after a block) plus running totals,
+so the full cost of the harness can be computed from `results.json` alone.
 
-## 3. 怎么运行
+## 3. How to run
 
 ```bash
-# 1) 依赖（τ²-bench 以路径依赖方式安装，位于 vendor/，不在 git 里）
+# 1) Dependencies (τ²-bench is installed as a path dependency under vendor/, not in git)
 git clone --depth 1 https://github.com/sierra-research/tau2-bench vendor/tau2-bench
 uv sync
 
-# 2) 离线测试（不联网、不调 API）
+# 2) Offline tests (no network, no API calls)
 uv run pytest -q
 
-# 3) 评测（需要 .env 里的 ANTHROPIC_API_KEY；Windows 下建议加 PYTHONUTF8=1）
+# 3) Evaluation (needs ANTHROPIC_API_KEY in .env; on Windows, PYTHONUTF8=1 is recommended)
 uv run --env-file .env python scripts/run_eval.py --variant baseline --run-name main_baseline --subset --trials 4
 uv run --env-file .env python scripts/run_eval.py --variant harness  --run-name main_harness  --subset --trials 4
-#   消融：--variant harness_noguard / harness_nocompress
+#   Ablations: --variant harness_noguard / harness_nocompress
 
-# 4) 汇总与审计（离线）
+# 4) Aggregation and audit (offline)
 uv run python scripts/analyze.py baseline=runs/main_baseline harness=runs/main_harness \
     harness_noguard=runs/abl_noguard harness_nocompress=runs/abl_nocompress
 uv run python scripts/policy_audit.py baseline=runs/main_baseline harness=runs/main_harness ...
 uv run python scripts/dump_failures.py runs/main_harness 15
 ```
 
-运行结果写在 `runs/<run-name>/results.json`（τ²-bench 原生格式，支持断点续跑，已完成的仿真不会重跑）
-和 `runs/<run-name>/traces/*.jsonl`。`runs/` 约 58 MB，不进 git；汇总放在 `results/`。
+Run outputs go to `runs/<run-name>/results.json` (native τ²-bench format; supports resuming, completed simulations are not rerun)
+and `runs/<run-name>/traces/*.jsonl`. `runs/` is about 58 MB and is not in git; the aggregated results are in `results/`.
 
-## 4. 实验设置
+## 4. Experimental setup
 
-- 模型：agent 和用户模拟器都是 `anthropic/claude-haiku-5-5`（经 LiteLLM）。关闭 thinking；不传 temperature（Haiku 5.5 不接受非默认采样参数，所以每次运行有随机性）；
-  用 LiteLLM 的 `cache_control_injection_points` 开启 Anthropic 提示缓存（系统提示 + 最后一条消息）。两边参数完全相同（`src/ecom_harness/__init__.py`）。
-- 任务：retail 官方 **test 划分**里所有**不含 NL 断言**的任务，共 29 个（`src/ecom_harness/tasks.py`）。这些任务的 reward 只看数据库终态，
-  不需要 LLM 评委（τ²-bench 默认的 NL 断言评委是 OpenAI 模型，本项目没有用）。communicate 检查不在这些任务的 reward_basis 里，且显式设为子串匹配，整个评测没有调用任何非 Anthropic 模型。
-- 每个变体 29 任务 × 4 次试验 = 116 次仿真；4 个变体共 464 次。
-- pass^k 用 τ²-bench 官方公式：每个任务 C(成功数, k)/C(试验数, k)，再对任务取平均。95% CI 是按任务的 bootstrap（10000 次）；与基线的差值按任务配对。
+- Model: both the agent and the user simulator are `anthropic/claude-haiku-5-5` (via LiteLLM). Thinking is off. Temperature is not passed (Haiku 5.5 does not accept non-default sampling parameters, so every run is random).
+  Anthropic prompt caching is enabled with LiteLLM's `cache_control_injection_points` (system prompt + last message). Both sides use identical parameters (`src/ecom_harness/__init__.py`).
+- Tasks: all tasks in the official retail **test split** that have **no NL assertions**, 29 in total (`src/ecom_harness/tasks.py`). The reward for these tasks depends only on the final database state
+  and needs no LLM judge (τ²-bench's default NL assertion judge is an OpenAI model, which this project does not use). The communicate check is not in these tasks' reward_basis and is explicitly set to substring matching. No non-Anthropic model is called anywhere in the evaluation.
+- Each variant: 29 tasks × 4 trials = 116 simulations; 464 in total across 4 variants.
+- pass^k uses the official τ²-bench formula: C(successes, k)/C(trials, k) per task, averaged over tasks. The 95% CI is a per-task bootstrap (10000 resamples). Differences from the baseline are paired by task.
 
-## 5. 结果
+## 5. Results
 
-完整表格见 `results/report.md`，逐次仿真数据见 `results/summary.json`。
+Full tables are in `results/report.md`; per-simulation data is in `results/summary.json`.
 
-| 变体 | 成功率 / pass^1 [95% CI] | pass^2 [95% CI] | pass^4 | 平均用户轮数 | 平均工具调用 | 平均 agent LLM 调用 | 平均成本/仿真 |
+| Variant | Success rate / pass^1 [95% CI] | pass^2 [95% CI] | pass^4 | Avg user turns | Avg tool calls | Avg agent LLM calls | Avg cost / simulation |
 |---|---|---|---|---|---|---|---|
-| baseline（τ²-bench LLMAgent） | 0.759 [0.63, 0.87] | 0.661 [0.50, 0.81] | 0.586 | 7.5 | 7.7 | 11.9 | $0.0033 |
-| **harness（完整）** | 0.741 [0.62, 0.85] | 0.626 [0.47, 0.77] | 0.517 | 7.2 | 7.7 | 11.7 | $0.0036 |
-| harness 去掉护栏 | 0.759 [0.65, 0.86] | 0.632 [0.48, 0.78] | 0.517 | 7.2 | 7.7 | 11.6 | $0.0036 |
-| harness 去掉压缩 | 0.716 [0.60, 0.82] | 0.563 [0.42, 0.71] | 0.414 | 7.4 | 7.6 | 11.8 | $0.0032 |
+| baseline (τ²-bench LLMAgent) | 0.759 [0.63, 0.87] | 0.661 [0.50, 0.81] | 0.586 | 7.5 | 7.7 | 11.9 | $0.0033 |
+| **harness (full)** | 0.741 [0.62, 0.85] | 0.626 [0.47, 0.77] | 0.517 | 7.2 | 7.7 | 11.7 | $0.0036 |
+| harness without guardrail | 0.759 [0.65, 0.86] | 0.632 [0.48, 0.78] | 0.517 | 7.2 | 7.7 | 11.6 | $0.0036 |
+| harness without compression | 0.716 [0.60, 0.82] | 0.563 [0.42, 0.71] | 0.414 | 7.4 | 7.6 | 11.8 | $0.0032 |
 
-与基线的配对差值（pass^1）：harness −0.017 [−0.11, +0.09]；去护栏 +0.000 [−0.09, +0.09]；去压缩 −0.043 [−0.14, +0.05]。
-**所有差值的 CI 都跨过 0，这组数据不能说明 harness 或任一组件提升/降低了成功率。**
+Paired difference from the baseline (pass^1): harness −0.017 [−0.11, +0.09]; without guardrail +0.000 [−0.09, +0.09]; without compression −0.043 [−0.14, +0.05].
+**Every CI crosses 0. This data does not show that the harness, or any of its components, raises or lowers the success rate.**
 
-harness 机制实际触发情况（每个变体 116 次仿真）：
+How often the harness mechanisms actually fired (116 simulations per variant):
 
-| 变体 | 护栏拦截 | 有拦截的仿真 | 压缩次数 | 有压缩的仿真 | 死循环 / 预算 / 参数校验拦截 | API 重试 |
+| Variant | Guardrail blocks | Simulations with a block | Compressions | Simulations with compression | Loop / budget / argument validation blocks | API retries |
 |---|---|---|---|---|---|---|
 | harness | 7 | 6 | 142 | 72 | 0 / 0 / 0 | 0 |
-| harness 去掉护栏 | – | – | 140 | 71 | 0 / 0 / 0 | 0 |
-| harness 去掉压缩 | 12 | 11 | – | – | 0 / 0 / 0 | 0 |
+| harness without guardrail | – | – | 140 | 71 | 0 / 0 / 0 | 0 |
+| harness without compression | 12 | 11 | – | – | 0 / 0 / 0 | 0 |
 
-**政策合规审计**（`scripts/policy_audit.py`，用护栏的规则离线回放已保存的轨迹，看实际执行的写操作之前有没有确认）：
+**Policy compliance audit** (`scripts/policy_audit.py` replays the saved trajectories offline with the guardrail's rules, and checks whether each write action that actually ran was confirmed first):
 
-| 变体 | 写操作次数 | 未经确认就执行 | 涉及仿真（其中失败） |
+| Variant | Write actions | Executed without confirmation | Simulations affected (of which failed) |
 |---|---|---|---|
-| baseline | 167 | 5 | 4（2） |
+| baseline | 167 | 5 | 4 (2) |
 | harness | 160 | **0** | 0 |
-| harness 去掉护栏 | 162 | 8 | 8（1） |
-| harness 去掉压缩 | 164 | **0** | 0 |
+| harness without guardrail | 162 | 8 | 8 (1) |
+| harness without compression | 164 | **0** | 0 |
 
-这个规则比 τ²-bench 的评分严格（要求摘要里出现订单号），所以"未经确认"不等于任务失败：
-基线有 4 次仿真出现了未确认写操作，其中 2 次在 τ²-bench 里仍然算成功。护栏的价值体现在合规上，不体现在 τ²-bench 分数上。
+This rule is stricter than τ²-bench's scoring (it requires the order ID to appear in the agent's summary), so "without confirmation" does not mean the task failed:
+in the baseline, 4 simulations had an unconfirmed write action, and 2 of them still count as successes in τ²-bench. The guardrail's value shows up in compliance, not in the τ²-bench score.
 
-**token 与成本**：464 次正式仿真共约 5620 万输入 token（其中 agent 侧约 4600 万是缓存读）、105 万输出 token，
-估算 **$1.59**；加上 3 次冒烟运行（$0.016），总计约 **$1.61**，远低于 8 美元预算。
-单次仿真实测约 $0.003（基线 $0.0033、harness $0.0036）。之所以这么便宜，是提示缓存命中率高：agent 输入 token 约 93% 是缓存读。
-价格按 Haiku 5.5 官方价：输入 $0.10/M、输出 $0.50/M（≤100K token 档），缓存写按 1.25×、缓存读按 0.1× 的通用倍率估算，以 Anthropic 账单为准。
+**Tokens and cost**: the 464 main simulations used about 56.2M input tokens (of which about 46M on the agent side were cache reads) and 1.05M output tokens,
+an estimated **$1.59**. Adding 3 smoke runs ($0.016), the total is about **$1.61**, well under the $8 budget.
+A single simulation measured about $0.003 (baseline $0.0033, harness $0.0036). It is this cheap because the prompt cache hit rate is high: about 93% of agent input tokens are cache reads.
+Prices use the official Haiku 5.5 rates: input $0.10/M, output $0.50/M (≤100K token tier). Cache writes are estimated at the usual 1.25× multiplier and cache reads at 0.1×. The Anthropic bill is the authority.
 
-**失败分析**（`results/failure_analysis.md`）：人工读了 harness 14 个失败任务各一条轨迹。8 条主要是用户模拟器偏离剧本或出错；
-6 条是 agent 的问题：没利用其他订单里已有的地址（2）、过早转人工导致已确认请求没执行（2）、同一订单先退货后换货违反"每单只能改一次"（1）、对身份验证政策理解过严（1）。
-这 14 条里没有找到由 harness 机制直接导致的失败；评测中发现并修复了一个护栏误拦（见下）。
+**Failure analysis** (`results/failure_analysis.md`): I manually read one trajectory from each of the harness's 14 failed tasks. In 8, the main cause was the user simulator going off script or making mistakes.
+6 were agent problems: not using an address already present in another order (2), transferring to a human too early so a confirmed request was never executed (2), returning and then exchanging on the same order, which violates "each order can be modified only once" (1), and reading the identity verification policy too strictly (1).
+None of these 14 failures was found to be directly caused by a harness mechanism. One false block by the guardrail was found and fixed during evaluation (see below).
 
-## 6. 局限（请照实看待这些数字）
+## 6. Limitations (please read the numbers with these in mind)
 
-- **只测了 Haiku 5.5**，且用户模拟器也是 Haiku 5.5（同一模型家族），可能有"自己和自己对话"的偏差；换更强/更弱的模型结论可能不同。
-- **任务子集小**：29 个任务（retail test 划分中不含 NL 断言的全部任务），每个 4 次试验；CI 很宽，±0.05 量级的差别测不出来。
-  τ²-bench 2.0 的英文 retail 与 1.x 不同，分数不能和排行榜直接比较。
-- **用户模拟器噪声大**：读过的失败里一半以上主要是模拟器没按剧本走，同一任务 4 次试验结果经常不一样。
-- **压缩预算是人为调小的**（2500 估算 token）：Haiku 5.5 有 1M 上下文，retail 对话不需要压缩。压缩还会让提示缓存失效，在这里反而让 agent 成本涨了约 19%（$0.0026→$0.0031）。
-- **死循环检测、预算、参数校验、API 重试在真实运行里 0 次触发**，它们的正确性只由离线单测保证，没有数据说明它们提升了效果。
-- **护栏规则是启发式的**（关键词识别"yes"、要求摘要里出现订单号），会有误拦和漏拦。评测中就发现了一次误拦：用户说 `"No longer needed." Yes, cancel it.`，
-  句首的 "No" 被当成否定。**本文所有成功率数字来自修复前的代码**；修复和回归测试在评测后加入，`policy_audit` 的离线回放用的是修复后的规则。
-- 成本是按公开价目和 API 返回的 token 数估算的，不是账单。
+- **Only Haiku 5.5 was tested**, and the user simulator is also Haiku 5.5 (same model family), so there may be a "talking to itself" bias. The conclusions may differ with a stronger or weaker model.
+- **Small task subset**: 29 tasks (all tasks in the retail test split without NL assertions), 4 trials each. The CIs are wide; differences on the order of ±0.05 cannot be detected.
+  The English retail domain in τ²-bench 2.0 differs from 1.x, so the scores cannot be compared directly with the leaderboard.
+- **The user simulator is noisy**: in more than half of the failures I read, the main cause was the simulator not following the script, and the 4 trials of the same task often give different results.
+- **The compression budget was set artificially low** (2500 estimated tokens): Haiku 5.5 has a 1M context and retail conversations do not need compression. Compression also invalidates the prompt cache, so here it actually raised agent cost by about 19% ($0.0026→$0.0031).
+- **Loop detection, budgets, argument validation and API retries fired 0 times in real runs.** Their correctness is covered only by offline unit tests; there is no data showing they improved results.
+- **The guardrail rules are heuristic** (keyword matching for "yes", requiring the order ID in the summary), so there will be false blocks and misses. One false block was found during evaluation: the user said `"No longer needed." Yes, cancel it.`,
+  and the leading "No" was treated as a refusal. **All success rate numbers in this document come from the code before the fix.** The fix and its regression test were added after evaluation; the offline replay in `policy_audit` uses the fixed rules.
+- Costs are estimated from public price lists and the token counts returned by the API, not from a bill.
 
-## 7. 目录
+## 7. Layout
 
 ```
 src/ecom_harness/   agent.py  guardrail.py  tool_policy.py  memory.py  trace.py  pricing.py  config.py  tasks.py
 scripts/            run_eval.py  analyze.py  policy_audit.py  dump_failures.py
-tests/              离线单测（假 LLM、假工具），47 个
+tests/              offline unit tests (fake LLM, fake tools), 47 of them
 results/            report.md  summary.json  policy_audit.json  failure_analysis.md
-vendor/tau2-bench   第三方代码（浅克隆，约 1.1 GB，不进 git）
-runs/               原始仿真结果与 trace（不进 git）
+vendor/tau2-bench   third-party code (shallow clone, about 1.1 GB, not in git)
+runs/               raw simulation results and traces (not in git)
 ```
 
-τ²-bench 版权归 Sierra Research，MIT 许可。本项目只通过其公开的 agent 接口和 Python API 调用它，没有修改其代码。
+τ²-bench is copyright Sierra Research, MIT license. This project only calls it through its public agent interface and Python API, and does not modify its code.
