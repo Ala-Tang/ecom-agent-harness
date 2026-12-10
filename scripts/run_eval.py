@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import litellm  # noqa: E402
 
-from ecom_harness import LLM_ARGS, MODEL  # noqa: E402
+from ecom_harness import MODEL, llm_args_for  # noqa: E402
 from ecom_harness.agent import VARIANTS, make_factory  # noqa: E402
 from ecom_harness.tasks import TASK_SUBSET  # noqa: E402
 
@@ -36,6 +36,14 @@ def main() -> None:
     ap.add_argument("--subset", action="store_true", help="使用 tasks.py 里固定的任务子集")
     ap.add_argument("--trials", type=int, default=1)
     ap.add_argument("--concurrency", type=int, default=4)
+    ap.add_argument(
+        "--agent-model", default=MODEL,
+        help="只换 agent 的模型（如 anthropic/claude-sonnet-5-5）；默认 Haiku 5.5",
+    )
+    ap.add_argument(
+        "--user-model", default=MODEL,
+        help="只换用户模拟器的模型；默认 Haiku 5.5",
+    )
     args = ap.parse_args()
 
     if not os.environ.get("ANTHROPIC_API_KEY"):
@@ -62,11 +70,11 @@ def main() -> None:
     config = TextRunConfig(
         domain="retail",
         agent=agent_name,
-        llm_agent=MODEL,
-        llm_args_agent=dict(LLM_ARGS),
+        llm_agent=args.agent_model,
+        llm_args_agent=llm_args_for(args.agent_model),
         user="user_simulator",
-        llm_user=MODEL,
-        llm_args_user=dict(LLM_ARGS),
+        llm_user=args.user_model,
+        llm_args_user=llm_args_for(args.user_model),
         task_ids=list(task_ids),
         num_trials=args.trials,
         max_concurrency=args.concurrency,

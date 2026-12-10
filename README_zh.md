@@ -8,7 +8,11 @@
 
 **一句话结论**：在 29 个任务 × 4 次试验上，harness 和基线的成功率没有统计上可区分的差别
 （pass^1 0.741 对 0.759，配对差值 95% CI [-0.11, +0.09]）。harness 可以确定的作用是**把"没经用户确认就执行写操作"的次数降到 0**
-（基线 167 次写操作里有 5 次、关掉护栏的消融 162 次里有 8 次）。这个结论只针对 Haiku 5.5 和这个任务子集。
+（基线 167 次写操作里有 5 次、关掉护栏的消融 162 次里有 8 次）。
+
+**跨模型对比**（后补的 6 次运行，见 5.1）：把**用户模拟器**从 Haiku 5.5 换成 Sonnet 5.5，基线成功率提高 13 到 18 个点（两个配对 95% CI 都不含 0）；
+把 **agent** 换成 Sonnet 5.5，成功率没有可测出的变化。在 agent × 用户模拟器的四种组合里，harness 和基线的成功率都没有统计上可区分的差别；
+基线都出现了未经确认的写操作，harness 一次都没有（合计 688 次里 22 次，对 688 次里 0 次）。这些结论只针对这个任务子集和这两个模型。
 
 ---
 
@@ -68,16 +72,19 @@ uv run pytest -q
 uv run --env-file .env python scripts/run_eval.py --variant baseline --run-name main_baseline --subset --trials 4
 uv run --env-file .env python scripts/run_eval.py --variant harness  --run-name main_harness  --subset --trials 4
 #   消融：--variant harness_noguard / harness_nocompress
+#   跨模型：加 --agent-model anthropic/claude-sonnet-5-5 和/或 --user-model anthropic/claude-sonnet-5-5
 
 # 4) 汇总与审计（离线）
 uv run python scripts/analyze.py baseline=runs/main_baseline harness=runs/main_harness \
     harness_noguard=runs/abl_noguard harness_nocompress=runs/abl_nocompress
 uv run python scripts/policy_audit.py baseline=runs/main_baseline harness=runs/main_harness ...
 uv run python scripts/dump_failures.py runs/main_harness 15
+#   这两个脚本都可以加 --out results/<名字>，把结果写到 results/ 以外的目录
+uv run python scripts/cross_model.py    # 8 次运行的 2×2 汇总 -> results/cross_model.md
 ```
 
 运行结果写在 `runs/<run-name>/results.json`（τ²-bench 原生格式，支持断点续跑，已完成的仿真不会重跑）
-和 `runs/<run-name>/traces/*.jsonl`。`runs/` 约 58 MB，不进 git；汇总放在 `results/`。
+和 `runs/<run-name>/traces/*.jsonl`。`runs/` 约 133 MB，不进 git；汇总放在 `results/`。
 
 ## 4. 实验设置
 
@@ -87,6 +94,9 @@ uv run python scripts/dump_failures.py runs/main_harness 15
   不需要 LLM 评委（τ²-bench 默认的 NL 断言评委是 OpenAI 模型，本项目没有用）。communicate 检查不在这些任务的 reward_basis 里，且显式设为子串匹配，整个评测没有调用任何非 Anthropic 模型。
 - 每个变体 29 任务 × 4 次试验 = 116 次仿真；4 个变体共 464 次。
 - pass^k 用 τ²-bench 官方公式：每个任务 C(成功数, k)/C(试验数, k)，再对任务取平均。95% CI 是按任务的 bootstrap（10000 次）；与基线的差值按任务配对。
+- 跨模型对比（5.1）：同样 29 个任务 × 4 次试验，基线和完整 harness 各一组，把 agent 和/或用户模拟器换成 `anthropic/claude-sonnet-5-5`
+  （多跑 6 次运行，共 696 次仿真）。Sonnet 5.5 不接受 `thinking: {"type": "disabled"}`，用的是 `{"type": "between_tools"}`，即它的"不做扩展思考"设置；
+  effort 用各模型的 API 默认值（Haiku 5.5 是 `medium`，Sonnet 5.5 是 `high`）。其余设置不变。这 6 次运行用的是第 6 节所说护栏修复之后的代码。
 
 ## 5. 结果
 
@@ -131,12 +141,52 @@ harness 机制实际触发情况（每个变体 116 次仿真）：
 6 条是 agent 的问题：没利用其他订单里已有的地址（2）、过早转人工导致已确认请求没执行（2）、同一订单先退货后换货违反"每单只能改一次"（1）、对身份验证政策理解过严（1）。
 这 14 条里没有找到由 harness 机制直接导致的失败；评测中发现并修复了一个护栏误拦（见下）。
 
+### 5.1 跨模型对比：成功率跟着用户模拟器的模型变，不跟着 agent 的模型变
+
+上面的结果两边都是 Haiku 5.5。为了看这些结论能推多远，把 agent 和/或用户模拟器换成 Sonnet 5.5，把基线和完整 harness 各重跑了一遍。
+完整表格见 `results/cross_model.md`（由 `scripts/cross_model.py` 生成）；每种组合各自的报告在 `results/agent_<模型>_user_<模型>/`。
+
+116 次仿真里的成功次数，以及同一条件下 harness 与基线的配对差值：
+
+| agent | 用户模拟器 | 基线 | harness（完整） | harness − 基线，pass^1 [95% CI] |
+|---|---|---|---|---|
+| Haiku 5.5 | Haiku 5.5 | 88（0.759） | 86（0.741） | −0.017 [−0.11, +0.09] |
+| Sonnet 5.5 | Haiku 5.5 | 87（0.750） | 87（0.750） | +0.000 [−0.09, +0.09] |
+| Haiku 5.5 | Sonnet 5.5 | 103（0.888） | 107（0.922） | +0.034 [−0.01, +0.09] |
+| Sonnet 5.5 | Sonnet 5.5 | 108（0.931） | 106（0.914） | −0.017 [−0.06, +0.02] |
+
+- **把用户模拟器从 Haiku 5.5 换成 Sonnet 5.5**：基线 pass^1 在 agent 为 Haiku 时 +0.129 [+0.02, +0.25]，agent 为 Sonnet 时 +0.181 [+0.08, +0.29]
+  （harness 变体是 +0.181 [+0.09, +0.28] 和 +0.164 [+0.07, +0.27]）。四个 CI 都不含 0。任务 5 从 16 次仿真成功 2 次变成 16 次全部成功。
+- **把 agent 从 Haiku 5.5 换成 Sonnet 5.5**：用户模拟器为 Haiku 时 −0.009 [−0.12, +0.10]，为 Sonnet 时 +0.043 [−0.02, +0.11]
+  （harness 变体是 +0.009 [−0.09, +0.11] 和 −0.009 [−0.06, +0.03]）。每个 CI 都跨过 0。任务 64 在 8 次运行的 32 次仿真里全部失败。
+- **harness 对基线**：四种条件下都测不出差别。用户模拟器是 Sonnet 时 CI 窄了大约一半（成功率更接近上限，同一任务的 4 次试验结果也更一致）。
+
+写操作确认，用上面同一套离线回放规则审计：
+
+| agent | 用户模拟器 | 基线：写操作 | 基线：未经确认 | harness：写操作 | harness：未经确认 | 护栏拦截 |
+|---|---|---|---|---|---|---|
+| Haiku 5.5 | Haiku 5.5 | 167 | 5 | 160 | **0** | 7 |
+| Sonnet 5.5 | Haiku 5.5 | 170 | 8 | 173 | **0** | 8 |
+| Haiku 5.5 | Sonnet 5.5 | 172 | 3 | 175 | **0** | 6 |
+| Sonnet 5.5 | Sonnet 5.5 | 179 | 6 | 180 | **0** | 9 |
+| 合计 | | 688 | 22 | 688 | **0** | 30 |
+
+更强的 agent 模型并没有消除未经确认的写操作（次数太少，说不了它让这种情况变多还是变少）。30 次拦截落在 28 次仿真里，其中 24 次最后仍然成功。
+后补的 6 次运行里有 3 次"被拦过又失败"的仿真，轨迹都读过：一次是 agent 拒绝了任务期望的退款方式，一次是 agent 先提交退货、之后换货被系统拒绝，
+一次是 Haiku 用户模拟器不肯在对话里报新地址。这三次里护栏只是让 agent 把订单号复述一遍、重新确认。
+
+**成本**：后补的 6 次运行估算 **$25.15**（Sonnet 5.5 按输入 $2/M、输出 $10/M、缓存写 $2.50/M、缓存读 $0.10/M）。Sonnet 5.5 当 agent 时每次仿真 $0.038 到 $0.053，
+Haiku 5.5 是 $0.0025 到 $0.0031，约 15 到 17 倍，成功率没有可测出的变化。在 Sonnet 5.5 上，完整 harness 的 agent 侧成本比基线高 26% 到 32%，主要来自压缩带来的额外缓存写入。
+
 ## 6. 局限（请照实看待这些数字）
 
-- **只测了 Haiku 5.5**，且用户模拟器也是 Haiku 5.5（同一模型家族），可能有"自己和自己对话"的偏差；换更强/更弱的模型结论可能不同。
+- **只有两个模型，同一个家族**：主实验两边都是 Haiku 5.5，跨模型对比只加了 Sonnet 5.5；全程关闭思考，两个模型的默认 effort 也不同。
+  两个模型同属一个家族，不能排除"自己和自己对话"的偏差；没有测其他厂商的模型。
 - **任务子集小**：29 个任务（retail test 划分中不含 NL 断言的全部任务），每个 4 次试验；CI 很宽，±0.05 量级的差别测不出来。
   τ²-bench 2.0 的英文 retail 与 1.x 不同，分数不能和排行榜直接比较。
 - **用户模拟器噪声大**：读过的失败里一半以上主要是模拟器没按剧本走，同一任务 4 次试验结果经常不一样。
+  5.1 给了一个数字：同一个 Haiku agent，用户模拟器换成 Sonnet 5.5 后成功率从 0.759 到 0.888。Sonnet 模拟器的轨迹没有系统地读过，
+  所以不能排除它只是更配合、信息给得更全，而不是更贴近剧本；reward 仍然只看数据库终态。
 - **压缩预算是人为调小的**（2500 估算 token）：Haiku 5.5 有 1M 上下文，retail 对话不需要压缩。压缩还会让提示缓存失效，在这里反而让 agent 成本涨了约 19%（$0.0026→$0.0031）。
 - **死循环检测、预算、参数校验、API 重试在真实运行里 0 次触发**，它们的正确性只由离线单测保证，没有数据说明它们提升了效果。
 - **护栏规则是启发式的**（关键词识别"yes"、要求摘要里出现订单号），会有误拦和漏拦。评测中就发现了一次误拦：用户说 `"No longer needed." Yes, cancel it.`，
@@ -147,9 +197,10 @@ harness 机制实际触发情况（每个变体 116 次仿真）：
 
 ```
 src/ecom_harness/   agent.py  guardrail.py  tool_policy.py  memory.py  trace.py  pricing.py  config.py  tasks.py
-scripts/            run_eval.py  analyze.py  policy_audit.py  dump_failures.py
+scripts/            run_eval.py  analyze.py  policy_audit.py  dump_failures.py  cross_model.py
 tests/              离线单测（假 LLM、假工具），47 个
 results/            report.md  summary.json  policy_audit.json  failure_analysis.md
+                    cross_model.md  cross_model.json  agent_<模型>_user_<模型>/（跨模型对比）
 vendor/tau2-bench   第三方代码（浅克隆，约 1.1 GB，不进 git）
 runs/               原始仿真结果与 trace（不进 git）
 ```

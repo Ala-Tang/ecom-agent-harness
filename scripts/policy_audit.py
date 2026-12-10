@@ -6,7 +6,7 @@
 不等同于 τ²-bench 判定的失败。
 
 用法：uv run python scripts/policy_audit.py baseline=runs/main_baseline harness=runs/main_harness ...
-输出会追加写入 results/policy_audit.json。
+输出写入 results/policy_audit.json（会覆盖）；加 --out results/<名字> 可以写到别的目录。
 """
 
 from __future__ import annotations
@@ -53,9 +53,16 @@ def audit(run_dir: Path) -> dict:
 
 
 def main() -> None:
-    out = {name: audit(ROOT / path) for name, path in (a.split("=", 1) for a in sys.argv[1:])}
-    (ROOT / "results").mkdir(exist_ok=True)
-    (ROOT / "results" / "policy_audit.json").write_text(json.dumps(out, indent=1, ensure_ascii=False), encoding="utf-8")
+    argv = sys.argv[1:]
+    out_name = "results"  # 另一批运行用 --out results/<名字>，免得覆盖主结果
+    if "--out" in argv:
+        i = argv.index("--out")
+        out_name = argv[i + 1]
+        del argv[i : i + 2]
+    out = {name: audit(ROOT / path) for name, path in (a.split("=", 1) for a in argv)}
+    out_dir = ROOT / out_name
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "policy_audit.json").write_text(json.dumps(out, indent=1, ensure_ascii=False), encoding="utf-8")
     for name, r in out.items():
         print(f"{name}: 写操作 {r['write_calls']}，未经确认 {r['unconfirmed_writes']}，"
               f"涉及仿真 {r['sims_with_unconfirmed_write']}（其中失败 {r['of_which_failed']}）")

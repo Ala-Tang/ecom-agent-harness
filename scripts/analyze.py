@@ -2,12 +2,13 @@
 
 用法：
     uv run python scripts/analyze.py baseline=runs/main_baseline harness=runs/main_harness ...
+    uv run python scripts/analyze.py --out results/sonnet baseline=runs/sonnet_baseline harness=runs/sonnet_harness
 
 指标说明：
 - success：τ²-bench reward == 1（本子集里 reward 只由数据库终态决定，是 0/1）
 - pass^k：τ²-bench 官方公式，对每个任务 C(成功次数, k) / C(试验次数, k)，再对任务取平均
 - 95% CI：按任务做 bootstrap（有放回重抽任务 10000 次），差值 CI 是按任务配对的
-- 成本：按 pricing.py 的 Haiku 5.5 价格，用 API 返回的真实 token 数（含缓存读写）计算
+- 成本：按 pricing.py 里各模型的价格（从 results.json 读这次运行用的模型），用 API 返回的真实 token 数（含缓存读写）计算
 """
 
 from __future__ import annotations
@@ -34,6 +35,9 @@ def pass_hat_k(n: int, c: int, k: int) -> float:
 
 def load_run(run_dir: Path) -> list[dict]:
     data = json.loads((run_dir / "results.json").read_text(encoding="utf-8"))
+    # 成本按这次运行实际用的模型计价（agent 和用户模拟器可以是不同模型）
+    agent_model = data["info"]["agent_info"]["llm"]
+    user_model = data["info"]["user_info"]["llm"]
     sims = []
     for s in data["simulations"]:
         if s.get("termination_reason") == "infrastructure_error" or not s.get("reward_info"):
@@ -62,8 +66,14 @@ def load_run(run_dir: Path) -> list[dict]:
                 n_user_msgs += 1
                 for k, v in usage_from_raw(raw).items():
                     user_u[k] += v
-        a_cost = usage_cost(**{k: agent_u[k] for k in ("prompt_tokens", "completion_tokens", "cache_read", "cache_write")})
-        u_cost = usage_cost(**{k: user_u[k] for k in ("prompt_tokens", "completion_tokens", "cache_read", "cache_write")})
+        a_cost = usage_cost(
+            **{k: agent_u[k] for k in ("prompt_tokens", "completion_tokens", "cache_read", "cache_write")},
+            model=agent_model,
+        )
+        u_cost = usage_cost(
+            **{k: user_u[k] for k in ("prompt_tokens", "completion_tokens", "cache_read", "cache_write")},
+            model=user_model,
+        )
         reward = s["reward_info"]["reward"]
         sims.append(
             {
@@ -153,7 +163,13 @@ def fmt_ci(ci) -> str:
 
 
 def main() -> None:
-    runs = dict(arg.split("=", 1) for arg in sys.argv[1:])
+    argv = sys.argv[1:]
+    out_name = "results"  # 默认写到 results/；跨模型等另一批运行用 --out results/<名字>，免得覆盖主报告
+    if "--out" in argv:
+        i = argv.index("--out")
+        out_name = argv[i + 1]
+        del argv[i : i + 2]
+    runs = dict(arg.split("=", 1) for arg in argv)
     all_sims = {name: load_run(ROOT / path) for name, path in runs.items()}
     max_k = 4
     summaries = {}
@@ -168,8 +184,8 @@ def main() -> None:
                         min(len(v) for v in by_task(all_sims["baseline"]).values()))
                 diffs[name] = [paired_diff(all_sims["baseline"], all_sims[name], k) for k in (1, 2) if k <= n]
 
-    out_dir = ROOT / "results"
-    out_dir.mkdir(exist_ok=True)
+    out_dir = ROOT / out_name
+    out_dir.mkdir(parents=True, exist_ok=True)
     per_task = {
         name: {t: v for t, v in sorted(by_task(sims).items(), key=lambda x: int(x[0]))}
         for name, sims in all_sims.items()
@@ -226,7 +242,7 @@ def main() -> None:
         lines.append(f"| {t} | " + " | ".join(
             f"{sum(per_task[n].get(t, []))}/{len(per_task[n].get(t, []))}" for n in per_task) + " |")
     total = sum(s["total_cost"] for s in summaries.values())
-    lines += ["", f"所有运行合计估算成本：${total:.3f}（Haiku 5.5：输入 $0.10/M，输出 $0.50/M，缓存写 1.25×，缓存读 0.1×）"]
+    lines += ["", f"所有运行合计估算成本：${total:.3f}（按 pricing.py 里各模型的公布价和 API 返回的 token 数估算，以账单为准）"]
     (out_dir / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
 

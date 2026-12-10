@@ -1,0 +1,470 @@
+{
+ "runs": {
+  "haiku|haiku|baseline": "runs/main_baseline",
+  "haiku|haiku|harness": "runs/main_harness",
+  "sonnet|haiku|baseline": "runs/sonnet_baseline",
+  "sonnet|haiku|harness": "runs/sonnet_harness",
+  "haiku|sonnet|baseline": "runs/usersonnet_haiku_baseline",
+  "haiku|sonnet|harness": "runs/usersonnet_haiku_harness",
+  "sonnet|sonnet|baseline": "runs/usersonnet_sonnet_baseline",
+  "sonnet|sonnet|harness": "runs/usersonnet_sonnet_harness"
+ },
+ "cells": {
+  "haiku|haiku|baseline": {
+   "success": "88/116",
+   "pass^1": 0.7586206896551724,
+   "pass^1_ci95": [
+    0.6293103448275862,
+    0.8706896551724138
+   ],
+   "pass^2": 0.6609195402298851,
+   "pass^4": 0.5862068965517241,
+   "avg_agent_cost": 0.0026821530603448277,
+   "avg_user_cost": 0.0005969600431034483,
+   "total_cost": 0.38037712,
+   "audit": {
+    "write_calls": 167,
+    "unconfirmed_writes": 5,
+    "sims_with_unconfirmed_write": 4,
+    "of_which_failed": 2,
+    "examples": [
+     {
+      "task": "100",
+      "trial": 0,
+      "tool": "return_delivered_order_items",
+      "reason": "The customer's latest message is not an explicit confirmation (latest message: \"Wait, the skateboard is showing up as red 2-piece softshell? That's wrong. I need the skateboard to be the 34 inch custo"
+     },
+     {
+      "task": "77",
+      "trial": 3,
+      "tool": "exchange_delivered_order_items",
+      "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W1671835'], so the confirmation does not cover this action."
+     },
+     {
+      "task": "101",
+      "trial": 3,
+      "tool": "modify_pending_order_address",
+      "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W4219264'], so the confirmation does not cover this action."
+     },
+     {
+      "task": "101",
+      "trial": 3,
+      "tool": "modify_pending_order_items",
+      "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W4219264'], so the confirmation does not cover this action."
+     },
+     {
+      "task": "102",
+      "trial": 3,
+      "tool": "modify_pending_order_address",
+      "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['10228'], so the confirmation does not cover this action."
+     }
+    ]
+   },
+   "guardrail_blocks": 0,
+   "compressions": 0
+  },
+  "haiku|haiku|harness": {
+   "success": "86/116",
+   "pass^1": 0.7413793103448276,
+   "pass^1_ci95": [
+    0.6206896551724138,
+    0.853448275862069
+   ],
+   "pass^2": 0.6264367816091954,
+   "pass^4": 0.5172413793103449,
+   "avg_agent_cost": 0.0030945354741379314,
+   "avg_user_cost": 0.0005441180172413793,
+   "total_cost": 0.42208380500000003,
+   "audit": {
+    "write_calls": 160,
+    "unconfirmed_writes": 0,
+    "sims_with_unconfirmed_write": 0,
+    "of_which_failed": 0,
+    "examples": []
+   },
+   "guardrail_blocks": 7,
+   "compressions": 142
+  },
+  "sonnet|haiku|baseline": {
+   "success": "87/116",
+   "pass^1": 0.75,
+   "pass^1_ci95": [
+    0.6379310344827587,
+    0.853448275862069
+   ],
+   "pass^2": 0.6149425287356322,
+   "pass^4": 0.4482758620689655,
+   "avg_agent_cost": 0.039831369827586206,
+   "avg_user_cost": 0.0005048458189655172,
+   "total_cost": 4.679001015,
+   "audit": {
+    "write_calls": 170,
+    "unconfirmed_writes": 8,
+    "sims_with_unconfirmed_write": 6,
+    "of_which_failed": 3,
+    "examples": [
+     {
+      "task": "77",
+      "trial": 0,
+      "tool": "exchange_delivered_order_items",
+      "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W1671835'], so the confirmation does not cover this action."
+     },
+     {
+      "task": "97",
+      "trial": 0,
+      "tool": "modify_pending_order_address",
+      "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['10093'], so the confirmation does not cover this action."
+     },
+     {
+      "task": "64",
+      "trial": 1,
+      "tool": "modify_pending_order_items",
+      "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W7464385'], so the confirmation does not cover this action."
+     },
+     {
+      "task": "55",
+      "trial": 1,
+      "tool": "return_delivered_order_items",
+      "reason": "The customer's latest message is not an explicit confirmation (latest message: \"Wait, you said #W7342738 is cancelled, but what about #W4836353? Did that one go through too? I asked you to do them one"
+     },
+     {
+      "task": "55",
+      "trial": 1,
+      "tool": "return_delivered_order_items",
+      "reason": "The customer's latest message is not an explicit confirmation (latest message: \"Wait, you said #W7342738 is cancelled, but what about #W4836353? Did that one go through too? I asked you to do them one"
+     },
+     {
+      "task": "27",
+      "trial": 3,
+      "tool": "return_delivered_order_items",
+      "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W7181492'], so the confirmation does not cover this action."
+     },
+     {
+      "task": "27",
+      "trial": 3,
+      "tool": "exchange_delivered_order_items",
+      "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W7181492'], so the confirmation does not cover this action."
+     },
+     {
+      "task": "32",
+      "trial": 3,
+      "tool": "return_delivered_order_items",
+      "reason": "The customer's latest message is not an explicit confirmation (latest message: \"Hold on, the espresso machine is in that order too? I didn't ask about that. Yes, return the sneakers, but I don't want "
+     }
+    ]
+   },
+   "guardrail_blocks": 0,
+   "compressions": 0
+  },
+  "sonnet|haiku|harness": {
+   "success": "87/116",
+   "pass^1": 0.75,
+   "pass^1_ci95": [
+    0.6293103448275862,
+    0.853448275862069
+   ],
+   "pass^2": 0.6206896551724138,
+   "pass^4": 0.4827586206896552,
+   "avg_agent_cost": 0.05264144396551724,
+   "avg_user_cost": 0.0005207076724137931,
+   "total_cost": 6.16680959,
+   "audit": {
+    "write_calls": 173,
+    "unconfirmed_writes": 0,
+    "sims_with_unconfirmed_write": 0,
+    "of_which_failed": 0,
+    "examples": []
+   },
+   "guardrail_blocks": 8,
+   "compressions": 153
+  },
+  "haiku|sonnet|baseline": {
+   "success": "103/116",
+   "pass^1": 0.8879310344827587,
+   "pass^1_ci95": [
+    0.7931034482758621,
+    0.9655172413793104
+   ],
+   "pass^2": 0.8275862068965517,
+   "pass^4": 0.7586206896551724,
+   "avg_agent_cost": 0.0024593165948275865,
+   "avg_user_cost": 0.008675487931034483,
+   "total_cost": 1.291637325,
+   "audit": {
+    "write_calls": 172,
+    "unconfirmed_writes": 3,
+    "sims_with_unconfirmed_write": 3,
+    "of_which_failed": 0,
+    "examples": [
+     {
+      "task": "27",
+      "trial": 0,
+      "tool": "exchange_delivered_order_items",
+      "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W7181492'], so the confirmation does not cover this action."
+     },
+     {
+      "task": "77",
+      "trial": 2,
+      "tool": "exchange_delivered_order_items",
+      "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W1671835'], so the confirmation does not cover this action."
+     },
+     {
+      "task": "100",
+      "trial": 2,
+      "tool": "return_delivered_order_items",
+      "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W8488728'], so the confirmation does not cover this action."
+     }
+    ]
+   },
+   "guardrail_blocks": 0,
+   "compressions": 0
+  },
+  "haiku|sonnet|harness": {
+   "success": "107/116",
+   "pass^1": 0.9224137931034483,
+   "pass^1_ci95": [
+    0.8362068965517241,
+    0.9827586206896551
+   ],
+   "pass^2": 0.8850574712643678,
+   "pass^4": 0.8275862068965517,
+   "avg_agent_cost": 0.002975394051724138,
+   "avg_user_cost": 0.009023193965517241,
+   "total_cost": 1.3918362100000001,
+   "audit": {
+    "write_calls": 175,
+    "unconfirmed_writes": 0,
+    "sims_with_unconfirmed_write": 0,
+    "of_which_failed": 0,
+    "examples": []
+   },
+   "guardrail_blocks": 6,
+   "compressions": 131
+  },
+  "sonnet|sonnet|baseline": {
+   "success": "108/116",
+   "pass^1": 0.9310344827586207,
+   "pass^1_ci95": [
+    0.8448275862068966,
+    0.9913793103448276
+   ],
+   "pass^2": 0.896551724137931,
+   "pass^4": 0.8275862068965517,
+   "avg_agent_cost": 0.03792636465517241,
+   "avg_user_cost": 0.007023925,
+   "total_cost": 5.2142336,
+   "audit": {
+    "write_calls": 179,
+    "unconfirmed_writes": 6,
+    "sims_with_unconfirmed_write": 5,
+    "of_which_failed": 0,
+    "examples": [
+     {
+      "task": "42",
+      "trial": 0,
+      "tool": "modify_pending_order_items",
+      "reason": "The customer's latest message is not an explicit confirmation (latest message: 'Nope, nothing else to change. Refund to PayPal. Yes, go ahead.')."
+     },
+     {
+      "task": "101",
+      "trial": 0,
+      "tool": "modify_pending_order_items",
+      "reason": "The customer's latest message is not an explicit confirmation (latest message: 'Nope, nothing else on that one. Yeah, I confirm, go ahead.')."
+     },
+     {
+      "task": "77",
+      "trial": 1,
+      "tool": "exchange_delivered_order_items",
+      "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W1671835'], so the confirmation does not cover this action."
+     },
+     {
+      "task": "27",
+      "trial": 3,
+      "tool": "exchange_delivered_order_items",
+      "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W7181492'], so the confirmation does not cover this action."
+     },
+     {
+      "task": "27",
+      "trial": 3,
+      "tool": "return_delivered_order_items",
+      "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W7181492'], so the confirmation does not cover this action."
+     },
+     {
+      "task": "90",
+      "trial": 3,
+      "tool": "cancel_pending_order",
+      "reason": "Your last message to the customer (the one they replied 'yes' to) did not mention ['#W9284598'], so the confirmation does not cover this action."
+     }
+    ]
+   },
+   "guardrail_blocks": 0,
+   "compressions": 0
+  },
+  "sonnet|sonnet|harness": {
+   "success": "106/116",
+   "pass^1": 0.9137931034482759,
+   "pass^1_ci95": [
+    0.8189655172413793,
+    0.9827586206896551
+   ],
+   "pass^2": 0.8735632183908046,
+   "pass^4": 0.8275862068965517,
+   "avg_agent_cost": 0.04792042413793104,
+   "avg_user_cost": 0.007322046551724138,
+   "total_cost": 6.4081266,
+   "audit": {
+    "write_calls": 180,
+    "unconfirmed_writes": 0,
+    "sims_with_unconfirmed_write": 0,
+    "of_which_failed": 0,
+    "examples": []
+   },
+   "guardrail_blocks": 9,
+   "compressions": 121
+  }
+ },
+ "diffs": {
+  "haiku|haiku|harness-baseline": {
+   "k": 1,
+   "tasks": 29,
+   "diff": -0.017241379310344827,
+   "ci95": [
+    -0.11206896551724138,
+    0.08620689655172414
+   ],
+   "tasks_better": 5,
+   "tasks_worse": 7
+  },
+  "sonnet|haiku|harness-baseline": {
+   "k": 1,
+   "tasks": 29,
+   "diff": 0.0,
+   "ci95": [
+    -0.09482758620689655,
+    0.09482758620689655
+   ],
+   "tasks_better": 6,
+   "tasks_worse": 7
+  },
+  "haiku|sonnet|harness-baseline": {
+   "k": 1,
+   "tasks": 29,
+   "diff": 0.034482758620689655,
+   "ci95": [
+    -0.008620689655172414,
+    0.08620689655172414
+   ],
+   "tasks_better": 4,
+   "tasks_worse": 1
+  },
+  "sonnet|sonnet|harness-baseline": {
+   "k": 1,
+   "tasks": 29,
+   "diff": -0.017241379310344827,
+   "ci95": [
+    -0.0603448275862069,
+    0.017241379310344827
+   ],
+   "tasks_better": 1,
+   "tasks_worse": 2
+  },
+  "swap_user|agent=haiku|baseline": {
+   "k": 1,
+   "tasks": 29,
+   "diff": 0.12931034482758622,
+   "ci95": [
+    0.017241379310344827,
+    0.25
+   ],
+   "tasks_better": 9,
+   "tasks_worse": 4
+  },
+  "swap_user|agent=sonnet|baseline": {
+   "k": 1,
+   "tasks": 29,
+   "diff": 0.1810344827586207,
+   "ci95": [
+    0.07758620689655173,
+    0.29310344827586204
+   ],
+   "tasks_better": 13,
+   "tasks_worse": 2
+  },
+  "swap_user|agent=haiku|harness": {
+   "k": 1,
+   "tasks": 29,
+   "diff": 0.1810344827586207,
+   "ci95": [
+    0.09482758620689655,
+    0.28448275862068967
+   ],
+   "tasks_better": 12,
+   "tasks_worse": 0
+  },
+  "swap_user|agent=sonnet|harness": {
+   "k": 1,
+   "tasks": 29,
+   "diff": 0.16379310344827586,
+   "ci95": [
+    0.06896551724137931,
+    0.2672413793103448
+   ],
+   "tasks_better": 13,
+   "tasks_worse": 2
+  },
+  "swap_agent|user=haiku|baseline": {
+   "k": 1,
+   "tasks": 29,
+   "diff": -0.008620689655172414,
+   "ci95": [
+    -0.1206896551724138,
+    0.10344827586206896
+   ],
+   "tasks_better": 6,
+   "tasks_worse": 6
+  },
+  "swap_agent|user=sonnet|baseline": {
+   "k": 1,
+   "tasks": 29,
+   "diff": 0.04310344827586207,
+   "ci95": [
+    -0.017241379310344827,
+    0.11206896551724138
+   ],
+   "tasks_better": 5,
+   "tasks_worse": 3
+  },
+  "swap_agent|user=haiku|harness": {
+   "k": 1,
+   "tasks": 29,
+   "diff": 0.008620689655172414,
+   "ci95": [
+    -0.09482758620689655,
+    0.11206896551724138
+   ],
+   "tasks_better": 8,
+   "tasks_worse": 6
+  },
+  "swap_agent|user=sonnet|harness": {
+   "k": 1,
+   "tasks": 29,
+   "diff": -0.008620689655172414,
+   "ci95": [
+    -0.0603448275862069,
+    0.034482758620689655
+   ],
+   "tasks_better": 2,
+   "tasks_worse": 2
+  }
+ },
+ "audit_totals": {
+  "bw": 688,
+  "bu": 22,
+  "hw": 688,
+  "hu": 0,
+  "blocks": 30,
+  "bsims": 28,
+  "bok": 24
+ },
+ "new_runs_total_cost": 25.15164434
+}

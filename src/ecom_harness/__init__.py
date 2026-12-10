@@ -15,3 +15,22 @@ LLM_ARGS = {
         {"location": "message", "index": -1},
     ],
 }
+
+SONNET = "anthropic/claude-sonnet-5-5"
+
+
+def llm_args_for(model: str = MODEL) -> dict:
+    """跨模型对比时某个模型用的 LLM 参数，agent 和用户模拟器都用它（两边可以是不同模型）。
+
+    各模型"关闭思考"的写法不同，这里只换这一项，其余参数（max_tokens、缓存断点）保持一致；
+    effort 都不传，用各模型的 API 默认值（Haiku 5.5 是 medium，Sonnet 5.5 是 high）。
+    """
+    args = {k: (list(v) if isinstance(v, list) else v) for k, v in LLM_ARGS.items()}
+    if model == MODEL:
+        return args
+    if model == SONNET:
+        # Sonnet 5.5 对 {"type": "disabled"} 返回 400；它的"不思考"设置是 between_tools：
+        # 不做扩展思考，工具调用之间写的简短说明以 thinking 块返回。
+        args["thinking"] = {"type": "between_tools"}
+        return args
+    raise ValueError(f"还没有为 {model} 配置 LLM 参数（见 ecom_harness/__init__.py）")
